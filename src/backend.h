@@ -22,6 +22,9 @@ class Backend : public QObject {
     Q_PROPERTY(int gpuVramTotalMb READ gpuVramTotalMb NOTIFY metricsChanged)
     Q_PROPERTY(bool gpuAvailable READ gpuAvailable NOTIFY metricsChanged)
     Q_PROPERTY(QString serverAddress READ serverAddress CONSTANT)
+    Q_PROPERTY(QString consoleStatus READ consoleStatus NOTIFY consoleChanged)
+    Q_PROPERTY(QString consoleLog READ consoleLog NOTIFY consoleChanged)
+    Q_PROPERTY(bool consoleReady READ consoleReady NOTIFY consoleChanged)
     Q_PROPERTY(bool windowActive READ windowActive WRITE setWindowActive NOTIFY windowActiveChanged)
 
 public:
@@ -42,14 +45,19 @@ public:
     int gpuVramTotalMb() const { return m_gpuVramTotalMb; }
     bool gpuAvailable() const { return m_gpuAvailable; }
     QString serverAddress() const { return QStringLiteral("192.168.1.33:19132"); }
+    QString consoleStatus() const { return m_consoleStatus; }
+    QString consoleLog() const { return m_consoleLog; }
+    bool consoleReady() const { return m_consoleReady; }
     bool windowActive() const { return m_windowActive; }
     void setWindowActive(bool active);
+    void setConsoleFifoPath(const QString &path);
 
     Q_INVOKABLE void toggleServer();
     Q_INVOKABLE void startServer();
     Q_INVOKABLE void stopServer();
     Q_INVOKABLE void restartServer();
     Q_INVOKABLE void applyMemoryLimit();
+    Q_INVOKABLE void sendCommand(const QString &command);
     Q_INVOKABLE void refresh();
 
     // Parsing helpers exposed for unit testing.
@@ -60,6 +68,7 @@ public:
 signals:
     void stateChanged();
     void metricsChanged();
+    void consoleChanged();
     void windowActiveChanged();
 
 private:
@@ -67,6 +76,7 @@ private:
     void refreshService();
     void refreshDisk();
     void refreshGpu();
+    void refreshConsoleLog();
     void setStatus(const QString &text, bool isBusy = false);
     void setError(const QString &text);
 
@@ -84,11 +94,16 @@ private:
     int m_gpuVramUsedMb = 0;
     int m_gpuVramTotalMb = 0;
     bool m_gpuAvailable = false;
+    QString m_consoleFifoPath = QStringLiteral("/run/minecraft-bedrock.stdin");
+    QString m_consoleStatus;
+    QString m_consoleLog;
+    bool m_consoleReady = false;
     int m_pollTick = 0;
 
     QTimer m_timer;
     QProcess *m_serviceProc = nullptr;
     QProcess *m_diskProc = nullptr;
     QProcess *m_gpuProc = nullptr;
+    QProcess *m_logProc = nullptr;
     QProcess *m_actionProc = nullptr;
 };

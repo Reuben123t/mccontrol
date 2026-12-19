@@ -1,6 +1,8 @@
 #include "backend.h"
 
 #include <QEventLoopLocker>
+#include <QFile>
+#include <QFileInfo>
 #include <QStringList>
 
 namespace {
@@ -17,6 +19,7 @@ Backend::Backend(bool autoRefresh, QObject *parent)
             return;
         refreshService();
         refreshGpu();
+        refreshConsoleLog();
         if ((++m_pollTick % 5) == 0)
             refreshDisk();
     });
@@ -78,6 +81,79 @@ void Backend::refresh() {
     refreshService();
     refreshDisk();
     refreshGpu();
+    refreshConsoleLog();
+}
+
+void Backend::setConsoleFifoPath(const QString &path) {
+    m_consoleFifoPath = path;
+    m_consoleReady = QFileInfo::exists(m_consoleFifoPath);
+    emit consoleChanged();
+}
+
+void Backend::sendCommand(const QString &command) {
+    QString cmd = command.trimmed();
+    if (cmd.startsWith('/'))
+        cmd.remove(0, 1);
+    if (cmd.isEmpty())
+        return;
+
+    QFile fifo(m_consoleFifoPath);
+    if (!fifo.exists()) {
+        m_consoleReady = false;
+        m_consoleStatus = tr("Console not enabled yet — run enable-console.sh once");
+        emit consoleChanged();
+        return;
+    }
+    if (!fifo.open(QIODevice::WriteOnly | QIODevice::Unbuffered)) {
+        m_consoleStatus = tr("Could not write to server console");
+        emit consoleChanged();
+        return;
+    }
+    const QByteArray payload = cmd.toUtf8() + '\n';
+    if (fifo.write(payload) != payload.size()) {
+        m_consoleStatus = tr("Failed to send command");
+    } else {
+        m_consoleReady = true;
+        m_consoleStatus = tr("Sent: %1").arg(cmd);
+    }
+    fifo.close();
+    emit consoleChanged();
+    if (m_autoRefresh) {
+        QTimer::singleShot(400, this, &Backend::refreshConsoleLog);
+    }
+}
+
+void Backend::refreshConsoleLog() {
+    const bool ready = QFileInfo::exists(m_consoleFifoPath);
+    if (ready != m_consoleReady) {
+        m_consoleReady = ready;
+        emit consoleChanged();
+    }
+    if (m_logProc)
+        return;
+    auto *proc = new QProcess(this);
+    m_logProc = proc;
+    connect(proc, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+            this, [this, proc](int code, QProcess::ExitStatus status) {
+                if (status == QProcess::NormalExit && code == 0) {
+                    const QString raw = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
+                    if (raw != m_consoleLog) {
+                        m_consoleLog = raw;
+                        emit consoleChanged();
+                    }
+                }
+                m_logProc = nullptr;
+                proc->deleteLater();
+            });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError) {
+        m_logProc = nullptr;
+        proc->deleteLater();
+    });
+    proc->start(QStringLiteral("journalctl"),
+                {QStringLiteral("-u"), QString::fromLatin1(kServiceName),
+                 QStringLiteral("-n"), QStringLiteral("4"),
+                 QStringLiteral("--no-pager"),
+                 QStringLiteral("-o"), QStringLiteral("cat")});
 }
 
 void Backend::runAction(const QStringList &args, const QString &busyLabel) {

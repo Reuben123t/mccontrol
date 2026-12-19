@@ -6,9 +6,9 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: win
     width: 780
-    height: 600
+    height: 720
     minimumWidth: 620
-    minimumHeight: 480
+    minimumHeight: 580
     visible: true
     title: "MC Server"
     color: theme.background
@@ -38,11 +38,11 @@ ApplicationWindow {
 
     onActiveChanged: backend.windowActive = active
 
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; onActivated: backend.toggleServer() }
-    Shortcut { sequence: "R"; onActivated: backend.restartServer() }
-    Shortcut { sequence: "L"; onActivated: backend.applyMemoryLimit() }
+    Shortcut { sequence: "?"; enabled: !commandField.activeFocus; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Q"; enabled: !commandField.activeFocus; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; enabled: !commandField.activeFocus; onActivated: backend.toggleServer() }
+    Shortcut { sequence: "R"; enabled: !commandField.activeFocus; onActivated: backend.restartServer() }
+    Shortcut { sequence: "L"; enabled: !commandField.activeFocus; onActivated: backend.applyMemoryLimit() }
     Shortcut { sequence: "F5"; onActivated: backend.refresh() }
 
     Item {
@@ -330,6 +330,97 @@ ApplicationWindow {
                             font.pixelSize: 12
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
+                        }
+                    }
+                }
+
+                // Server Console card
+                Rectangle {
+                    Layout.fillWidth: true
+                    color: Qt.rgba(theme.colors.selection.r, theme.colors.selection.g, theme.colors.selection.b, theme.light ? 0.35 : 0.45)
+                    border.color: theme.colors.selection
+                    border.width: 1
+                    radius: theme.radius
+                    implicitHeight: consoleCol.implicitHeight + 28
+
+                    ColumnLayout {
+                        id: consoleCol
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 10
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                text: qsTr("Server Console")
+                                font.bold: true
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                objectName: "consoleStatus"
+                                text: backend.consoleStatus.length > 0
+                                      ? backend.consoleStatus
+                                      : (backend.consoleReady ? qsTr("Ready") : qsTr("Run enable-console.sh once"))
+                                opacity: 0.72
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: 380
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            TextField {
+                                id: commandField
+                                objectName: "commandField"
+                                Layout.fillWidth: true
+                                placeholderText: qsTr("Command (e.g. scriptevent manhunt:start)")
+                                enabled: backend.running
+                                selectByMouse: true
+                                Material.roundedScale: theme.radius
+                                Keys.onEscapePressed: commandField.focus = false
+                                onAccepted: {
+                                    if (text.trim().length > 0) {
+                                        backend.sendCommand(text)
+                                        text = ""
+                                    }
+                                }
+                            }
+
+                            Button {
+                                id: sendButton
+                                objectName: "sendButton"
+                                text: qsTr("Send")
+                                highlighted: true
+                                enabled: backend.running && commandField.text.trim().length > 0
+                                Material.roundedScale: theme.radius
+                                focusPolicy: Qt.NoFocus
+                                onClicked: {
+                                    backend.sendCommand(commandField.text)
+                                    commandField.text = ""
+                                }
+                                contentItem: Label {
+                                    text: sendButton.text
+                                    font: sendButton.font
+                                    color: theme.accentForeground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: backend.consoleLog.length > 0
+                            text: backend.consoleLog
+                            font.family: "monospace"
+                            font.pixelSize: 11
+                            opacity: 0.75
+                            wrapMode: Text.WrapAnywhere
+                            maximumLineCount: 4
+                            elide: Text.ElideLeft
                         }
                     }
                 }

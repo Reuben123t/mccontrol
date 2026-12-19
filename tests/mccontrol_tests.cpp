@@ -191,6 +191,27 @@ private slots:
         QCOMPARE(backend.gpuVramTotalMb(), 4096);
     }
 
+    void sendCommandWritesToFifoAndStripsSlash() {
+        QTemporaryDir dir;
+        const QString missingPath = dir.filePath("missing.stdin");
+        Backend backend(false);
+        backend.setConsoleFifoPath(missingPath);
+        QVERIFY(!backend.consoleReady());
+        backend.sendCommand("/say hello");
+        QVERIFY(backend.consoleStatus().contains("enable-console.sh"));
+
+        const QString fifoPath = dir.filePath("server.stdin");
+        QVERIFY(write(fifoPath, ""));
+        backend.setConsoleFifoPath(fifoPath);
+        QVERIFY(backend.consoleReady());
+        backend.sendCommand("/scriptevent manhunt:start");
+        QCOMPARE(backend.consoleStatus(), QString("Sent: scriptevent manhunt:start"));
+
+        QFile file(fifoPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("scriptevent manhunt:start\n"));
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
