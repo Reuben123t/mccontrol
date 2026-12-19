@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MC Server
+Comment=One line on what it does
+Exec=mccontrol %f
+Icon=mccontrol
+Terminal=false
+Categories=Utility;
+StartupWMClass=mccontrol
